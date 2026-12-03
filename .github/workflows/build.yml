@@ -17,7 +17,7 @@ jobs:
       - run: >
           python -m PyInstaller --noconfirm --onefile --windowed --name AIDEX
           --collect-all silero_vad --collect-all onnx_asr --collect-all torchaudio
-          --collect-all keyring main.py
+          --collect-all keyring --collect-all scipy main.py
       - name: Check the built exe
         shell: pwsh
         env:
