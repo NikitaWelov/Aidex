@@ -1,0 +1,8 @@
+numpy
+sounddevice
+torch
+torchaudio
+silero-vad
+onnx-asr[cpu,hub]
+PySide6
+keyring
