@@ -1,12 +1,14 @@
-name: Build AIDEX.exe
+name: Build AIDEX
 on:
   push:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      VERSION: 0.3.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,19 +16,52 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt pyinstaller pytest
       - run: python -m pytest -q tests
+      - name: Set version
+        shell: pwsh
+        run: |
+          (Get-Content aidex/__init__.py -Encoding utf8) -replace '__version__ = ".*"', "__version__ = `"$env:VERSION`"" | Set-Content aidex/__init__.py -Encoding utf8
       - run: >
-          python -m PyInstaller --noconfirm --onefile --windowed --name AIDEX
+          python -m PyInstaller --noconfirm --onedir --windowed --name AIDEX
           --collect-all silero_vad --collect-all onnx_asr --collect-all torchaudio
           --collect-all keyring --collect-all scipy main.py
-      - name: Check the built exe
+      - name: Check the built program
         shell: pwsh
         env:
           AIDEX_HOME: ${{ runner.temp }}\aidex
         run: |
-          $p = Start-Process dist\AIDEX.exe -ArgumentList "--selftest" -PassThru -Wait
+          $p = Start-Process dist\AIDEX\AIDEX.exe -ArgumentList "--selftest" -PassThru -Wait
           Get-Content "$env:AIDEX_HOME\selftest.log"
           exit $p.ExitCode
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AIDEX
-          path: dist/AIDEX.exe
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          & $iscc.FullName "/DAppVersion=$env:VERSION" installer\aidex.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Check install, update and uninstall
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\inst"
+          function Run($file, $list) {
+            $p = Start-Process $file -ArgumentList $list -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "$file exit code $($p.ExitCode)" }
+          }
+          $silent = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          Run Output\AIDEX-Setup.exe ($silent + "/DIR=$dir")
+          if (!(Test-Path "$dir\AIDEX.exe")) { throw "not installed" }
+          New-Item -ItemType File -Force "$dir\data\models\keep.txt" | Out-Null
+          Run Output\AIDEX-Setup.exe $silent
+          if (!(Test-Path "$dir\data\models\keep.txt")) { throw "update removed data" }
+          Run "$dir\unins000.exe" $silent
+          Start-Sleep 5
+          if (Test-Path "$dir\AIDEX.exe") { throw "not uninstalled" }
+          if (!(Test-Path "$dir\data\models\keep.txt")) { throw "uninstall removed data without asking" }
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:VERSION" Output\AIDEX-Setup.exe --target $env:GITHUB_SHA --title "AIDEX $env:VERSION" --notes "Скачай AIDEX-Setup.exe и запусти. Модели и настройки при обновлении сохраняются." --latest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
