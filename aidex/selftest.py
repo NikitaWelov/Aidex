@@ -16,7 +16,18 @@ def run() -> int:
         import torch
         from silero_vad import load_silero_vad
 
-        from . import ui  # noqa: F401
+        from PySide6.QtWidgets import QApplication
+
+        from . import ui
+        app = QApplication.instance() or QApplication([])
+        window = ui.Window()
+        for line in ("Ты: проверка", "AIDEX: работает", "Голос: 50% из 100 МБ"):
+            window.on_line(line)
+        for value in ui.STATES:
+            window.set_state(value)
+        assert not ui.logo().isNull(), "логотип не читается"
+        assert window.selected_model() == Config.load().model
+        assert window.grab().save(str(data_dir() / "ui.png")), "окно не отрисовалось"
         config = Config()
         load_silero_vad()(torch.from_numpy(np.zeros(512, "float32")), 16000)
         download_tts()

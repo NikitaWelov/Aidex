@@ -133,11 +133,34 @@ engine = Engine()
 atexit.register(engine.stop)
 
 
-def has_model(config: Config) -> bool:
+def list_models(config: Config) -> list:
     with _local.open(config.ollama_url.rstrip("/") + "/api/tags", timeout=10) as response:
-        names = {m.get("name") for m in json.load(response).get("models", [])}
-    wanted = config.model if ":" in config.model else config.model + ":latest"
-    return wanted in names
+        return [m.get("name") for m in json.load(response).get("models", [])]
+
+
+def _full_name(model: str) -> str:
+    return model if ":" in model else model + ":latest"
+
+
+def has_model(config: Config) -> bool:
+    return _full_name(config.model) in list_models(config)
+
+
+def delete_unused_models(config: Config) -> list:
+    keep = _full_name(config.model)
+    names = list_models(config)
+    if keep not in names:
+        raise SetupError(f"Сначала дождись, пока скачается {config.model}.")
+    removed = []
+    for name in names:
+        if name != keep:
+            request = urllib.request.Request(
+                config.ollama_url.rstrip("/") + "/api/delete", method="DELETE",
+                data=json.dumps({"model": name}).encode(),
+                headers={"Content-Type": "application/json"})
+            with _local.open(request, timeout=60):
+                removed.append(name)
+    return removed
 
 
 def pull_model(config: Config, log, stopped) -> None:

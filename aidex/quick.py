@@ -54,7 +54,14 @@ def quick_answer(command: str, tools: Tools, now=None) -> Optional[str]:
         count = len(tools.last_files)
         word = _plural(count, ("файл", "файла", "файлов"))
         return f"Нашёл {count} {word}. Первый: {Path(tools.last_files[0]).name}."
-    match = re.fullmatch(r"(?:открой|запусти)(?: мне)? (.+)", text)
+    noun = r"(?:ярлык |игру |игры |программу |программы |приложение |приложения )"
+    match = re.fullmatch(rf"найди(?: мне)?(?: на (?:компе|компьютере))? {noun}{{1,2}}(.+)", text)
+    if match:
+        result = tools.run("find_app", {"name": match.group(1)})
+        return f"{result} Скажи «открой его»." if result.startswith("Нашёл") else result
+    if re.fullmatch(r"(открой|запусти) (его|ее|эту игру|эту программу)", text):
+        return tools.run("open_app", {"name": tools.last_app}) if tools.last_app else None
+    match = re.fullmatch(rf"(?:открой|запусти)(?: мне)? {noun}{{0,2}}(.+)", text)
     if match and " и " not in f" {match.group(1)} ":
         target = match.group(1)
         site = SITES.get(target.removeprefix("сайт "))

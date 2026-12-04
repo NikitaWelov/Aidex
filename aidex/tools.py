@@ -5,10 +5,10 @@ import subprocess
 import sys
 import time
 import webbrowser
-from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import apps
 from .config import Config
 
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", "venv", ".venv", "AppData", "$RECYCLE.BIN"}
@@ -45,6 +45,7 @@ class Tools:
     def __init__(self, config: Config):
         self.config = config
         self.last_files = []
+        self.last_app = ""
 
     def schemas(self) -> list:
         text = {"type": "string"}
@@ -53,7 +54,10 @@ class Tools:
                     {"query": {**text, "description": "слова из имени файла"}}, ["query"]),
             _schema("open_found_file", "Открыть файл из последнего поиска по его номеру.",
                     {"number": {"type": "integer"}}, ["number"]),
-            _schema("open_app", "Открыть программу на компьютере.", {"name": text}, ["name"]),
+            _schema("open_app", "Открыть программу или игру на компьютере.",
+                    {"name": text}, ["name"]),
+            _schema("find_app", "Найти ярлык программы или игры, не открывая.",
+                    {"name": text}, ["name"]),
             _schema("open_url", "Открыть сайт в браузере.",
                     {"url": {**text, "description": "адрес, например youtube.com"}}, ["url"]),
             _schema("change_volume", "Изменить громкость.",
@@ -127,36 +131,42 @@ class Tools:
 
     # --- программы и сайты ---
     def _shortcuts(self) -> dict:
-        roots = [os.environ.get("ProgramData"), os.environ.get("APPDATA")]
-        result = {}
-        for root in filter(None, roots):
-            menu = Path(root) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-            for link in menu.rglob("*.lnk"):
-                result[link.stem.lower()] = str(link)
-        return result
+        return apps.installed()
 
-    def open_app(self, name: str) -> str:
+    def _match_app(self, name: str):
+        """(название, что запустить, None) или (None, None, объяснение)."""
         wanted = str(name).lower().strip()
         wanted = ALIASES.get(wanted, wanted)
         if not wanted:
-            return "Ошибка: не указана программа."
+            return None, None, "Ошибка: не указана программа."
         if any(b in wanted for b in BLOCKED_APPS):
-            return "Эту программу открывать голосом запрещено."
+            return None, None, "Эту программу открывать голосом запрещено."
         if wanted in BUILTIN:
-            self._launch(BUILTIN[wanted])
-            return f"Открыл: {wanted}."
-        apps = {k: v for k, v in self._shortcuts().items()
-                if not any(b in k for b in BLOCKED_APPS)}
+            return wanted, BUILTIN[wanted], None
+        found = {k: v for k, v in self._shortcuts().items()
+                 if not any(b in k for b in BLOCKED_APPS)}
+        ranked = apps.ranked(wanted, found)
+        if ranked and ranked[0][0] >= 0.75:
+            title = ranked[0][1]
+            return title, found[title], None
+        close = [t for value, t in ranked[:3] if value >= 0.5]
+        hint = f" Похожие: {', '.join(close)}." if close else ""
+        return None, None, f"Программа «{name}» не найдена.{hint}"
 
-        def score(title):
-            bonus = 0.5 if wanted in title else 0.0
-            return SequenceMatcher(None, wanted, title).ratio() + bonus
+    def open_app(self, name: str) -> str:
+        title, target, problem = self._match_app(name)
+        if problem:
+            return problem
+        self.last_app = title
+        self._launch(target)
+        return f"Открыл: {title}."
 
-        best = max(apps, key=score, default=None)
-        if best is None or score(best) < 0.7:
-            return f"Программа «{name}» не найдена в меню Пуск."
-        self._launch(apps[best])
-        return f"Открыл: {best}."
+    def find_app(self, name: str) -> str:
+        title, _, problem = self._match_app(name)
+        if problem:
+            return problem
+        self.last_app = title
+        return f"Нашёл: {title}."
 
     def open_url(self, url: str) -> str:
         url = str(url).strip()

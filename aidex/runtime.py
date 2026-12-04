@@ -8,7 +8,7 @@ from .llm import Brain
 from .tools import Tools
 
 
-def run_voice(config: Config, log, stopped) -> None:
+def run_voice(config: Config, log, stopped, state=lambda value: None) -> None:
     from .bootstrap import Cancelled, ensure_ready, stt_ready
     from .speech import Microphone, Recognizer, Speaker, setup_cache
     setup_cache(offline=stt_ready(config))
@@ -20,8 +20,9 @@ def run_voice(config: Config, log, stopped) -> None:
     microphone = Microphone(config)
     brain = Brain(config, Tools(config))
     assistant = Assistant(config, brain, Recognizer(config),
-                          Speaker(config), log=log, flush=microphone.flush)
+                          Speaker(config), log=log, flush=microphone.flush, state=state)
     log(f"Готов. Скажи «{config.name}».")
+    state("listening")
     threading.Thread(target=_warm_up, args=(brain, log), daemon=True).start()
     for phrase in microphone.phrases(stopped):
         try:

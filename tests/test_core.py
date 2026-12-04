@@ -236,3 +236,67 @@ def test_warm_up():
     payloads = []
     Brain(Config(), Tools(Config()), lambda p: payloads.append(p) or {}).warm_up()
     assert payloads[0]["options"]["num_predict"] == 1 and payloads[0]["tools"]
+
+
+@pytest.mark.parametrize("heard", ["days", "Days", "дейз", "дэйс", "дейс", "dayz"])
+def test_game_found_by_sound(heard):
+    from aidex.apps import ranked
+    best = ranked(heard.lower(), dict.fromkeys(
+        ["google chrome", "dayz", "discord", "dead space", "блокнот", "steam"]))[0]
+    assert best[1] == "dayz" and best[0] >= 0.75
+
+
+@pytest.mark.parametrize("heard,title", [("дискорд", "discord"), ("стим", "steam"),
+                                         ("майнкрафт", "minecraft launcher"),
+                                         ("телеграм", "telegram")])
+def test_other_names_by_sound(heard, title):
+    from aidex.apps import ranked
+    best = ranked(heard, dict.fromkeys(
+        ["dayz", "discord", "steam", "minecraft launcher", "telegram", "microsoft edge"]))[0]
+    assert best[1] == title and best[0] >= 0.75, best
+
+
+@pytest.mark.parametrize("heard", ["фотошоп", "кот", "расписание"])
+def test_unrelated_names_do_not_match(heard):
+    from aidex.apps import ranked
+    assert ranked(heard, dict.fromkeys(["dayz", "discord", "steam", "telegram"]))[0][0] < 0.75
+
+
+def test_find_then_open_game():
+    from aidex.quick import quick_answer
+    tools = Tools(Config())
+    launched = []
+    tools._launch = launched.append
+    tools._shortcuts = lambda: {"dayz": "steam://rungameid/221100"}
+    assert "Нашёл: dayz" in quick_answer("Найди ярлык Days.", tools)
+    assert "Нашёл: dayz" in quick_answer("найди мне игру дейз", tools)
+    assert launched == []
+    quick_answer("открой его", tools)
+    quick_answer("запусти игру дэйс", tools)
+    assert launched == ["steam://rungameid/221100"] * 2
+
+
+def test_steam_games(tmp_path):
+    from aidex.apps import steam_games
+    apps = tmp_path / "steamapps"
+    apps.mkdir()
+    (apps / "appmanifest_221100.acf").write_text('"appid" "221100"\n"name" "DayZ"')
+    (apps / "appmanifest_228980.acf").write_text(
+        '"appid" "228980"\n"name" "Steamworks Common Redistributables"')
+    assert steam_games(tmp_path) == {"dayz": "steam://rungameid/221100"}
+    assert steam_games(None) == {}
+
+
+def test_hardware_advice():
+    from aidex.hardware import parse_nvidia, recommend
+    assert parse_nvidia("NVIDIA GeForce RTX 3060, 12288\n") == ("NVIDIA GeForce RTX 3060", 12.0)
+    assert parse_nvidia("") == ("", 0.0)
+    assert [recommend(v) for v in (0, 8, 12, 16)] == \
+        ["qwen3.5:4b", "qwen3.5:9b", "gemma4:12b", "gpt-oss:20b"]
+
+
+def test_chat_lines():
+    from aidex.chat import parse_progress, to_html
+    assert parse_progress("Скачиваю голос: 50% из 139 МБ") == ("Скачиваю голос", 50, 139)
+    assert parse_progress("Ты: привет") is None
+    assert "<img" not in to_html("AIDEX: файл <img src=x>.txt", "AIDEX")

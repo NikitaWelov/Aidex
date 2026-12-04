@@ -17,7 +17,8 @@ UsePreviousAppDir=yes
 CloseApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\AIDEX.exe
+UninstallDisplayIcon={app}\aidex.ico
+SetupIconFile=..\assets\aidex.ico
 OutputDir=..\Output
 OutputBaseFilename=AIDEX-Setup
 Compression=lzma2
@@ -36,10 +37,11 @@ Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "..\dist\AIDEX\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\assets\aidex.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\AIDEX"; Filename: "{app}\AIDEX.exe"
-Name: "{autodesktop}\AIDEX"; Filename: "{app}\AIDEX.exe"; Tasks: desktopicon
+Name: "{autoprograms}\AIDEX"; Filename: "{app}\AIDEX.exe"; IconFilename: "{app}\aidex.ico"
+Name: "{autodesktop}\AIDEX"; Filename: "{app}\AIDEX.exe"; IconFilename: "{app}\aidex.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\AIDEX.exe"; Description: "Запустить AIDEX"; Flags: postinstall nowait skipifsilent

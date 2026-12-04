@@ -11,7 +11,8 @@ FOLLOW_UP_SECONDS = 8.0
 
 class Assistant:
     def __init__(self, config: Config, brain, recognize, speak,
-                 log=print, flush=lambda: None, clock=time.monotonic):
+                 log=print, flush=lambda: None, clock=time.monotonic,
+                 state=lambda value: None):
         self.config = config
         self.brain = brain
         self.recognize = recognize
@@ -19,6 +20,7 @@ class Assistant:
         self.log = log
         self.flush = flush
         self.clock = clock
+        self.state = state
         self.awake_until = 0.0
 
     def handle_audio(self, audio) -> None:
@@ -44,6 +46,7 @@ class Assistant:
         self.awake_until = 0.0
         answer = self._quick(command)
         if answer is None:
+            self.state("thinking")
             self.log("Думаю…")
             begin = self.clock()
             try:
@@ -72,10 +75,12 @@ class Assistant:
 
     def _say(self, text: str) -> None:
         self.log(f"{self.config.name}: {text}")
+        self.state("speaking")
         try:
             self.speak(text)
         except Exception as error:
             self.log(f"Ошибка озвучки: {error}")
         finally:
             self.flush()
+            self.state("listening")
             self.log("— слушаю дальше —")

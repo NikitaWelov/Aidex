@@ -55,6 +55,7 @@ def server():
 
     httpd = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    state["handler"] = Handler
     state["config"] = Config(ollama_url=f"http://127.0.0.1:{httpd.server_port}")
     yield state
     httpd.shutdown()
@@ -81,3 +82,20 @@ def test_present_model_is_not_pulled(server):
     server["models"] = [{"name": "qwen3.5:4b"}]
     server["events"] = [{"error": "не должно вызываться"}]
     bootstrap.pull_model(server["config"], lambda _: None, lambda: False)
+
+
+def test_delete_unused(server):
+    deleted = []
+    handler = server["handler"]
+
+    def do_delete(self):
+        deleted.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"])
+        self.send_response(200)
+        self.end_headers()
+
+    handler.do_DELETE = do_delete
+    server["models"] = [{"name": "old:1b"}]
+    with pytest.raises(bootstrap.SetupError):
+        bootstrap.delete_unused_models(server["config"])
+    server["models"] = [{"name": "qwen3.5:4b"}, {"name": "old:1b"}]
+    assert bootstrap.delete_unused_models(server["config"]) == ["old:1b"] == deleted
