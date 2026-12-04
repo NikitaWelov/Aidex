@@ -83,7 +83,13 @@ class Window(QWidget):
         self.startup.setChecked(autostart())
 
         form = QFormLayout()
+        self.aliases = QLineEdit(self.config.aliases)
+        self.aliases.setPlaceholderText("через запятую, например: алекс, индекс")
+        self.heard = QCheckBox("Показывать в журнале всё услышанное")
+        self.heard.setChecked(self.config.show_heard)
         form.addRow("Имя", self.name)
+        form.addRow("Ещё варианты имени", self.aliases)
+        form.addRow(self.heard)
         form.addRow("Микрофон", self.microphone)
         form.addRow("Голос", self.voice)
         form.addRow("Модель", self.model)
@@ -115,6 +121,8 @@ class Window(QWidget):
 
     def apply(self):
         self.config.name = self.name.text().strip() or "AIDEX"
+        self.config.aliases = self.aliases.text().strip()
+        self.config.show_heard = self.heard.isChecked()
         self.config.microphone = self.microphone.currentData()
         self.config.voice = self.voice.currentText()
         self.config.model = self.model.text().strip()

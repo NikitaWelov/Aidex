@@ -64,6 +64,7 @@ class Microphone:
         def probability(block):
             return model(torch.from_numpy(block), RATE).item()
 
+        self.vad = model
         self.segmenter = Segmenter(probability)
         self.queue = queue.Queue()
 
@@ -89,6 +90,7 @@ class Microphone:
         with self.queue.mutex:
             self.queue.queue.clear()
         self.segmenter.reset()
+        self.vad.reset_states()
 
 
 class Recognizer:

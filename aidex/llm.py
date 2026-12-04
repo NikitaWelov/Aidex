@@ -36,7 +36,7 @@ class Brain:
         # локальный адрес: системный прокси не нужен
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            with opener.open(request, timeout=180) as response:
+            with opener.open(request, timeout=600) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
             raise LLMError(f"Ollama ответила ошибкой {error.code}: "
@@ -56,7 +56,7 @@ class Brain:
                 "stream": False,
                 "think": False,
                 "keep_alive": "30m",
-                "options": {"num_ctx": self.config.context_length},
+                "options": self._options(),
             }
             if tools_allowed:
                 payload["tools"] = self.tools.schemas()
@@ -78,12 +78,38 @@ class Brain:
                 if name in self.tools.UNTRUSTED:
                     tools_allowed = False
         answer = answer or "Не получилось закончить это действие."
-        self._remember(turn, answer)
+        self.remember(text, answer)
         return answer
 
-    def _remember(self, turn, answer):
+    def _options(self) -> dict:
+        return {"num_ctx": self.config.context_length, "num_predict": 400}
+
+    def warm_up(self) -> None:
+        """Загрузить модель в память заранее, вместе с инструкцией и инструментами."""
+        self.transport({
+            "model": self.config.model,
+            "messages": [{"role": "system", "content": PROMPT.format(name=self.config.name)},
+                         {"role": "user", "content": "привет"}],
+            "tools": self.tools.schemas(),
+            "stream": False, "think": False, "keep_alive": "30m",
+            "options": {**self._options(), "num_predict": 1},
+        })
+
+    def placement(self) -> str:
+        """Где считается модель: на видеокарте или на процессоре."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(self.config.ollama_url.rstrip("/") + "/api/ps", timeout=10) as reply:
+            models = json.load(reply).get("models") or []
+        if not models:
+            return "модель не загружена"
+        size = models[0].get("size") or 0
+        video = models[0].get("size_vram") or 0
+        share = round(video * 100 / size) if size else 0
+        return f"{size / 1024**3:.1f} ГБ, на видеокарте {share}%, остальное на процессоре"
+
+    def remember(self, text, answer):
         # в память идут только реплики: чужой текст из инструментов в неё не попадает
-        self.history.append([{"role": "user", "content": turn[0]["content"]},
+        self.history.append([{"role": "user", "content": text},
                              {"role": "assistant", "content": answer}])
         self.history = self.history[-6:]
 

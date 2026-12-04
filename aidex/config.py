@@ -43,10 +43,12 @@ def default_folders() -> list:
 class Config:
     name: str = "AIDEX"
     microphone: str = ""            # пусто = микрофон по умолчанию
+    aliases: str = ""               # как ещё распознаётся имя, через запятую
+    show_heard: bool = True         # писать в журнал услышанное без имени
     voice: str = "eugene"           # aidar, baya, kseniya, xenia, eugene
     model: str = "qwen3.5:4b"
     ollama_url: str = "http://127.0.0.1:11435"
-    context_length: int = 8192
+    context_length: int = 4096
     stt_model: str = "gigaam-v3-e2e-ctc"
     search_folders: list = field(default_factory=default_folders)
     imap_host: str = ""             # например imap.yandex.ru

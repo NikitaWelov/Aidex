@@ -1,4 +1,7 @@
 """Сборка частей помощника для голосового режима."""
+import threading
+import time
+
 from .assistant import Assistant
 from .config import Config
 from .llm import Brain
@@ -15,11 +18,23 @@ def run_voice(config: Config, log, stopped) -> None:
         return
     log("Загружаю модели…")
     microphone = Microphone(config)
-    assistant = Assistant(config, Brain(config, Tools(config)), Recognizer(config),
+    brain = Brain(config, Tools(config))
+    assistant = Assistant(config, brain, Recognizer(config),
                           Speaker(config), log=log, flush=microphone.flush)
     log(f"Готов. Скажи «{config.name}».")
+    threading.Thread(target=_warm_up, args=(brain, log), daemon=True).start()
     for phrase in microphone.phrases(stopped):
         try:
             assistant.handle_audio(phrase)
         except Exception as error:
             log(f"Ошибка: {error}")
+
+
+def _warm_up(brain, log) -> None:
+    begin = time.monotonic()
+    try:
+        log("Загружаю языковую модель в память. Простые команды уже работают.")
+        brain.warm_up()
+        log(f"Модель готова за {time.monotonic() - begin:.0f} с: {brain.placement()}.")
+    except Exception as error:
+        log(f"Модель не загрузилась: {error}")

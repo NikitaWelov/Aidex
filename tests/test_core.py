@@ -146,7 +146,7 @@ def test_assistant_flow():
     assistant = Assistant(Config(name="Братуха"), brain, None, spoken.append, log=log.append,
                           clock=lambda: now[0])
     assistant.handle_text("посторонний разговор")
-    assert not brain.asked and not log
+    assert not brain.asked and log == ["Услышал без имени: «посторонний разговор»"]
     assistant.handle_text("Братуха")
     now[0] += 3
     assistant.handle_text("открой блокнот")
@@ -182,3 +182,57 @@ def test_data_location(tmp_path, monkeypatch):
     assert config.data_dir() == old                      # уже скачанное не качаем
     new.mkdir()
     assert config.data_dir() == new                      # перенесли папку вручную
+
+
+@pytest.mark.parametrize("phrase", ["Который час?", "сколько времени сейчас?",
+                                    "Сколько сейчас времени.", "скажи время, пожалуйста"])
+def test_quick_time(phrase):
+    import time
+    from aidex.quick import quick_answer
+    now = time.struct_time((2026, 12, 4, 11, 21, 0, 4, 338, 0))
+    assert quick_answer(phrase, Tools(Config()), now) == \
+        "Сейчас одиннадцать часов двадцать одна минута."
+
+
+def test_quick_actions(monkeypatch):
+    from aidex.quick import quick_answer
+    tools = Tools(Config())
+    launched, opened = [], []
+    tools._launch = launched.append
+    tools._shortcuts = lambda: {"google chrome": "chrome.lnk"}
+    monkeypatch.setattr("aidex.tools.webbrowser.open", opened.append)
+    assert quick_answer("Открой блокнот.", tools).startswith("Открыл")
+    quick_answer("открой ютуб", tools)
+    quick_answer("открой github.com", tools)
+    assert launched == ["notepad.exe"]
+    assert opened == ["https://youtube.com", "https://github.com"]
+    for phrase in ("открой хром и зайди на ютуб", "открой то, что мы вчера смотрели",
+                   "расскажи анекдот", "не открывай блокнот"):
+        assert quick_answer(phrase, tools) is None, phrase
+
+
+def test_quick_command_skips_model_and_is_remembered():
+    def transport(payload):
+        raise AssertionError("модель не нужна")
+
+    brain = Brain(Config(), Tools(Config()), transport)
+    spoken = []
+    assistant = Assistant(Config(), brain, None, spoken.append, log=lambda _: None)
+    assistant.handle_text("Айдекс, привет")
+    assistant.handle_text("Айдекс, сколько времени сейчас?")
+    assert spoken[0] == "Привет! Слушаю." and spoken[1].startswith("Сейчас")
+    assert len(brain.history) == 2
+
+
+def test_aliases():
+    brain, spoken = FakeBrain(), []
+    assistant = Assistant(Config(aliases="алекс, , индэкс"), brain, None, spoken.append,
+                          log=lambda _: None)
+    assistant.handle_text("Алекс, расскажи анекдот")
+    assert brain.asked == ["расскажи анекдот"]
+
+
+def test_warm_up():
+    payloads = []
+    Brain(Config(), Tools(Config()), lambda p: payloads.append(p) or {}).warm_up()
+    assert payloads[0]["options"]["num_predict"] == 1 and payloads[0]["tools"]
