@@ -167,3 +167,18 @@ def test_segmenter():
     assert len(phrases) == 1 and len(phrases[0]) == BLOCK * (10 + 10 + 25)
     out = [segmenter.feed(b) for b in [loud] + [quiet] * 30]      # щелчок
     assert all(p is None for p in out)
+
+
+def test_data_location(tmp_path, monkeypatch):
+    from aidex import config
+    monkeypatch.delenv("AIDEX_HOME")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr("sys.frozen", True, raising=False)
+    monkeypatch.setattr("sys.executable", str(tmp_path / "app" / "AIDEX.exe"))
+    new, old = tmp_path / "app" / "data", tmp_path / "local" / "AIDEX"
+    assert config.data_dir() == new                      # чистая установка
+    new.rmdir()
+    (old / "models").mkdir(parents=True)
+    assert config.data_dir() == old                      # уже скачанное не качаем
+    new.mkdir()
+    assert config.data_dir() == new                      # перенесли папку вручную

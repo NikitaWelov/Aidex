@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, 
                                QMenu, QMessageBox, QPlainTextEdit, QPushButton, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
+from . import __version__
 from .bootstrap import engine
 from .config import Config, data_dir
 from .mail import save_password
@@ -56,7 +57,7 @@ class Window(QWidget):
         self.worker = None
         self.stop_event = threading.Event()
         self.signals = Signals()
-        self.setWindowTitle("AIDEX")
+        self.setWindowTitle(f"AIDEX {__version__}")
         self.resize(560, 640)
 
         self.name = QLineEdit(self.config.name)
@@ -102,6 +103,7 @@ class Window(QWidget):
         layout.addWidget(apply)
         layout.addWidget(self.journal)
         self.signals.line.connect(self.journal.appendPlainText)
+        self.journal.appendPlainText(f"Модели и настройки: {data_dir()}")
 
     def _microphones(self):
         try:

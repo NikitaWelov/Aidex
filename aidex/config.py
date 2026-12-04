@@ -1,16 +1,28 @@
 """Настройки и папки приложения."""
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 
+def _default_dir() -> Path:
+    """Установленный AIDEX хранит всё в data рядом с exe.
+
+    Если модели уже скачаны прежней версией в LOCALAPPDATA, берём их оттуда.
+    """
+    old = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "AIDEX"
+    if not getattr(sys, "frozen", False):
+        return old
+    local = Path(sys.executable).parent / "data"
+    if not local.exists() and any((old / name).exists() for name in ("engine", "models")):
+        return old
+    return local
+
+
 def data_dir() -> Path:
     base = os.environ.get("AIDEX_HOME")
-    if base:
-        path = Path(base)
-    else:
-        path = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "AIDEX"
+    path = Path(base) if base else _default_dir()
     path.mkdir(parents=True, exist_ok=True)
     return path
 
